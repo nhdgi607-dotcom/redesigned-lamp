@@ -1,0 +1,1860 @@
+-- [[ คนใต้เนทีฟ HUB // MONOCHROME ASCENSION EDITION v102.2 (Humanize Fish - FIXED) ]] --
+if not game:IsLoaded() then game.Loaded:Wait() end
+local function safeService(name)
+    local svc = game:GetService(name)
+    if cloneref then
+        local ok, cloned = pcall(cloneref, svc)
+        if ok and cloned then return cloned end
+    end
+    return svc
+end
+
+local Players = safeService("Players")
+local TweenService = safeService("TweenService")
+local RunService = safeService("RunService")
+local UserInputService = safeService("UserInputService")
+local VirtualUser = safeService("VirtualUser")
+local HttpService = safeService("HttpService")
+local TeleportService = safeService("TeleportService")
+local Lighting = safeService("Lighting")
+local GuiService = safeService("GuiService")
+
+local Exec = {
+    HasHui = type(gethui) == "function",
+    HasFirePrompt = type(fireproximityprompt) == "function",
+    HasFireClick = type(fireclickdetector) == "function",
+    HasFireTouch = type(firetouchinterest) == "function",
+    HasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function",
+    HasClip = type(setclipboard) == "function",
+}
+
+local player = Players.LocalPlayer
+while not player do task.wait(0.1); player = Players.LocalPlayer end
+
+local function getGuiParent()
+    if Exec.HasHui then
+        local ok, hui = pcall(gethui)
+        if ok and hui then return hui end
+    end
+    local okCore, core = pcall(function() return safeService("CoreGui") end)
+    if okCore and core then return core end
+    return player:WaitForChild("PlayerGui", 30)
+end
+
+local guiParent = getGuiParent()
+if not guiParent then return end
+
+for _, container in ipairs({ guiParent, player:FindFirstChild("PlayerGui") }) do
+    if container and container:FindFirstChild("KonTaiHubUI") then
+        container.KonTaiHubUI:Destroy()
+    end
+end
+
+-- ==========================================
+-- 1. Config + Save/Load
+-- ==========================================
+local CONFIG_FILE = "KonTaiHub_Config_v102.json"
+local PLACE_KEY = tostring(game.PlaceId)
+
+local DefaultKeywords = {
+    Durian = { "durian", "ทุเรียน" },
+    Rubber = { "rubber", "ยาง", "ขี้ยาง", "กรีด", "ถ้วยยาง", "latex" },
+    Palm = { "palm", "ปาล์ม", "ทะลาย" },
+    CrabTrap = { "crab", "trap", "ไซ", "ปู", "กระชัง", "cage" },
+    Betta = { "betta", "ปลากัด", "ช้อน", "สวิง", "net" },
+    FishRod = { "rod", "เบ็ด", "ตกปลา", "fishing" },
+    Sell = { "sell", "ขาย", "รับซื้อ", "ตลาด", "market", "merchant", "shop" },
+    Boat = { "boat", "เรือ", "ship", "raft", "แพ" },
+    Garage = { "garage", "อู่", "แต่งรถ", "motor", "bike", "มอไซ" },
+}
+local DefaultIgnoreKeywords = { "locked", "vip", "admin", "staff", "ล็อค" }
+
+local function deepCopyTable(tbl)
+    local copy = {}
+    for k, v in pairs(tbl) do copy[k] = (type(v) == "table") and deepCopyTable(v) or v end
+    return copy
+end
+
+local Config = {
+    AutoPlay = false, AutoStealDurian = false, AutoRubber = false, AutoPalm = false,
+    AutoFish = false, AutoBetta = false, AutoCrabTrap = false, AutoSellAll = false,
+    AutoBoardBoat = false, AutoCollectAll = false, PromptAura = false,
+    AuraRange = 15, AutoEquipTool = true, AutoActivateTool = true, AutoReturnSafe = false,
+
+    HumanizeFish    = true,
+    FishFastDelay   = 250,
+    FishSlowDelay   = 800,
+    FishHourlyLimit = 420,
+    ReleaseIllegal  = true,
+    IllegalKeywords = { "ผิดกฎหมาย", "illegal", "banned", "restricted", "poached" },
+
+    TargetESP = false, PlayerESP = false, FullBright = false, UnlockMaxZoom = false,
+    AntiVoid = true, SpeedHack = false, WalkSpeed = 32, JumpHack = false, JumpPower = 80,
+    InfJump = false, NoClip = false, FlyMode = false, FlySpeed = 60, UseFlyKey = false,
+    CtrlClickTP = false, AntiAFK = true, AutoRejoinError = false, MuteNotifications = false,
+    ShowFloatBtn = true, CameraFOV = 70, UIScale = 1.0,
+
+    UseTweenMove = false, TweenSpeed = 120, ActionDelay = 0.4, MaxFarmRange = 2000,
+    CollectBeforeSell = 5, AutoStopMinutes = 0, ThemeName = "Monochrome",
+    ToggleKeyName = "RightControl",
+
+    Keywords = deepCopyTable(DefaultKeywords),
+    IgnoreKeywords = deepCopyTable(DefaultIgnoreKeywords),
+    Waypoints = {},
+}
+
+local Themes = {
+    Monochrome = { Main = Color3.fromRGB(13,13,15), Sidebar = Color3.fromRGB(15,15,17),
+        Stroke = Color3.fromRGB(45,45,50), Accent = Color3.fromRGB(245,245,245) },
+    Midnight = { Main = Color3.fromRGB(12,15,24), Sidebar = Color3.fromRGB(15,19,30),
+        Stroke = Color3.fromRGB(48,60,88), Accent = Color3.fromRGB(130,175,255) },
+    Emerald = { Main = Color3.fromRGB(11,18,16), Sidebar = Color3.fromRGB(14,22,19),
+        Stroke = Color3.fromRGB(42,74,62), Accent = Color3.fromRGB(110,235,180) },
+}
+
+local savableKeys = {
+    "WalkSpeed","JumpPower","FlySpeed","TweenSpeed","ActionDelay",
+    "MaxFarmRange","AuraRange","CollectBeforeSell","AutoStopMinutes",
+    "UseTweenMove","AntiAFK","AutoRejoinError","MuteNotifications",
+    "AntiVoid","FullBright","UnlockMaxZoom","TargetESP","PlayerESP",
+    "ShowFloatBtn","AutoEquipTool","AutoActivateTool","AutoReturnSafe",
+    "InfJump","UseFlyKey","CtrlClickTP","CameraFOV","UIScale",
+    "ThemeName","ToggleKeyName","Keywords","IgnoreKeywords","Waypoints",
+    "HumanizeFish","FishFastDelay","FishSlowDelay","FishHourlyLimit",
+    "ReleaseIllegal","IllegalKeywords",
+}
+
+local function encodeConfigJSON()
+    local data = {}
+    for _, k in ipairs(savableKeys) do data[k] = Config[k] end
+    return HttpService:JSONEncode(data)
+end
+
+local function applyDecodedConfig(decoded)
+    if type(decoded) ~= "table" then return false end
+    for _, k in ipairs(savableKeys) do
+        if decoded[k] ~= nil then
+            if k == "Keywords" and type(decoded[k]) == "table" then
+                for cat, list in pairs(decoded[k]) do
+                    if type(list) == "table" then Config.Keywords[cat] = list end
+                end
+            else
+                Config[k] = decoded[k]
+            end
+        end
+    end
+    return true
+end
+
+local function saveConfig()
+    if not Exec.HasFS then return end
+    pcall(function() writefile(CONFIG_FILE, encodeConfigJSON()) end)
+end
+
+local function loadConfig()
+    if not Exec.HasFS then return end
+    pcall(function()
+        if isfile(CONFIG_FILE) then
+            applyDecodedConfig(HttpService:JSONDecode(readfile(CONFIG_FILE)))
+        end
+    end)
+end
+
+loadConfig()
+if type(Config.Waypoints[PLACE_KEY]) ~= "table" then Config.Waypoints[PLACE_KEY] = {} end
+
+local function getToggleKey()
+    local ok, kc = pcall(function() return Enum.KeyCode[Config.ToggleKeyName] end)
+    return (ok and kc) or Enum.KeyCode.RightControl
+end
+
+local connections = {}
+local activeTween, flyBV, flyBG = nil, nil, nil
+local toggleUpdaters = {}
+local espEntries, playerEspEntries, targetCooldowns = {}, {}, {}
+local savedSafeCFrame, lastGroundCFrame = nil, nil
+local listeningForKey, farmActiveStart = false, nil
+local isAlive = true
+
+local Stats = { StartTime = os.clock(), Actions = 0, FPS = 60, Ping = 0,
+    LastTarget = "รอดำเนินการ", Skipped = 0 }
+
+local origLighting = {
+    Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime,
+    FogEnd = Lighting.FogEnd, GlobalShadows = Lighting.GlobalShadows,
+}
+local origFOV = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70
+local origMaxZoom = player.CameraMaxZoomDistance
+
+-- ==========================================
+-- 2. Cache
+-- ==========================================
+local Cache = { Prompts = {}, Clicks = {}, Touches = {}, Seats = {} }
+
+local function registerDescendant(obj)
+    if obj:IsA("ProximityPrompt") then Cache.Prompts[obj] = true
+    elseif obj:IsA("ClickDetector") then Cache.Clicks[obj] = true
+    elseif obj:IsA("TouchTransmitter") then Cache.Touches[obj] = true
+    elseif obj:IsA("VehicleSeat") or obj:IsA("Seat") then Cache.Seats[obj] = true end
+end
+
+local function unregisterDescendant(obj)
+    Cache.Prompts[obj] = nil; Cache.Clicks[obj] = nil
+    Cache.Touches[obj] = nil; Cache.Seats[obj] = nil
+    targetCooldowns[obj] = nil
+end
+
+for _, obj in ipairs(workspace:GetDescendants()) do registerDescendant(obj) end
+table.insert(connections, workspace.DescendantAdded:Connect(registerDescendant))
+table.insert(connections, workspace.DescendantRemoving:Connect(unregisterDescendant))
+
+-- ==========================================
+-- 3. Helpers
+-- ==========================================
+local function getChar() return player.Character end
+local function getRoot()
+    local c = getChar()
+    return c and (c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart)
+end
+local function getHum()
+    local c = getChar()
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+local function isCharacterReady()
+    local hum, root = getHum(), getRoot()
+    return hum ~= nil and root ~= nil and hum.Health > 0
+end
+
+local function isAnyFarmActive()
+    return Config.AutoPlay or Config.AutoStealDurian or Config.AutoRubber
+        or Config.AutoPalm or Config.AutoFish or Config.AutoBetta
+        or Config.AutoCrabTrap or Config.AutoSellAll or Config.AutoCollectAll
+        or Config.PromptAura
+end
+
+local function cleanupFly()
+    if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
+    if flyBG then pcall(function() flyBG:Destroy() end); flyBG = nil end
+    local hum = getHum()
+    if hum then hum.PlatformStand = false end
+end
+
+local function getPartFromObj(obj)
+    if not obj or not obj.Parent then return nil end
+    local p = obj.Parent
+    if p:IsA("BasePart") then return p end
+    if p:IsA("Attachment") and p.Parent and p.Parent:IsA("BasePart") then return p.Parent end
+    if p:IsA("Model") then return p.PrimaryPart or p:FindFirstChildWhichIsA("BasePart") end
+    return obj:FindFirstAncestorWhichIsA("BasePart")
+end
+
+local function isPartSafeY(part)
+    if not part then return false end
+    return part.Position.Y > (workspace.FallenPartsDestroyHeight + 15)
+end
+
+local function matchesKeywords(str, keywordList)
+    if not str or str == "" then return false end
+    local lower = string.lower(str)
+    for _, kw in ipairs(keywordList) do
+        if kw ~= "" and string.find(lower, string.lower(kw), 1, true) then return true end
+    end
+    return false
+end
+
+local function isIgnoredTarget(obj, part)
+    if #Config.IgnoreKeywords == 0 then return false end
+    if matchesKeywords(obj.Name, Config.IgnoreKeywords) then return true end
+    if obj:IsA("ProximityPrompt") and (matchesKeywords(obj.ObjectText, Config.IgnoreKeywords)
+        or matchesKeywords(obj.ActionText, Config.IgnoreKeywords)) then return true end
+    if part and matchesKeywords(part.Name, Config.IgnoreKeywords) then return true end
+    local model = (part and part:FindFirstAncestorOfClass("Model")) or obj:FindFirstAncestorOfClass("Model")
+    if model and model ~= workspace and matchesKeywords(model.Name, Config.IgnoreKeywords) then return true end
+    return false
+end
+
+local function matchObjOrModel(obj, part, keywordList)
+    if isIgnoredTarget(obj, part) then return false end
+    if matchesKeywords(obj.Name, keywordList) then return true end
+    if obj:IsA("ProximityPrompt") and (matchesKeywords(obj.ObjectText, keywordList)
+        or matchesKeywords(obj.ActionText, keywordList)) then return true end
+    if part and matchesKeywords(part.Name, keywordList) then return true end
+    local model = (part and part:FindFirstAncestorOfClass("Model")) or obj:FindFirstAncestorOfClass("Model")
+    if model and model ~= workspace and matchesKeywords(model.Name, keywordList) then return true end
+    return false
+end
+
+local function isCooldown(obj)
+    local untilTime = targetCooldowns[obj]
+    if untilTime and os.clock() < untilTime then return true end
+    targetCooldowns[obj] = nil
+    return false
+end
+local function setCooldown(obj, seconds) targetCooldowns[obj] = os.clock() + (seconds or 8) end
+
+local function findNearestByKeywords(keywordList, includeTouches, ignoreCooldown)
+    local root = getRoot()
+    if not root then return nil, nil end
+    local bestObj, bestPart, bestDist = nil, nil, Config.MaxFarmRange
+    for prompt in pairs(Cache.Prompts) do
+        if prompt.Parent and prompt.Enabled and (ignoreCooldown or not isCooldown(prompt)) then
+            local part = getPartFromObj(prompt)
+            if isPartSafeY(part) and matchObjOrModel(prompt, part, keywordList) then
+                local d = (part.Position - root.Position).Magnitude
+                if d < bestDist then bestDist, bestObj, bestPart = d, prompt, part end
+            end
+        end
+    end
+    for click in pairs(Cache.Clicks) do
+        if click.Parent and (ignoreCooldown or not isCooldown(click)) then
+            local part = getPartFromObj(click)
+            if isPartSafeY(part) and matchObjOrModel(click, part, keywordList) then
+                local d = (part.Position - root.Position).Magnitude
+                if d < bestDist then bestDist, bestObj, bestPart = d, click, part end
+            end
+        end
+    end
+    if includeTouches then
+        for touch in pairs(Cache.Touches) do
+            if touch.Parent and touch.Parent:IsA("BasePart") and (ignoreCooldown or not isCooldown(touch)) then
+                local part = touch.Parent
+                if isPartSafeY(part) and matchObjOrModel(touch, part, keywordList) then
+                    local d = (part.Position - root.Position).Magnitude
+                    if d < bestDist then bestDist, bestObj, bestPart = d, touch, part end
+                end
+            end
+        end
+    end
+    return bestObj, bestPart
+end
+
+local function autoEquipAndUseByKeywords(keywordList)
+    local char, hum, bp = getChar(), getHum(), player:FindFirstChildOfClass("Backpack")
+    if not char or not hum or not bp then return end
+    local equippedTool = nil
+    for _, child in ipairs(char:GetChildren()) do
+        if child:IsA("Tool") and matchesKeywords(child.Name, keywordList) then equippedTool = child; break end
+    end
+    if not equippedTool and Config.AutoEquipTool then
+        for _, item in ipairs(bp:GetChildren()) do
+            if item:IsA("Tool") and matchesKeywords(item.Name, keywordList) then
+                pcall(function() hum:EquipTool(item) end)
+                equippedTool = item; break
+            end
+        end
+    end
+    if equippedTool and Config.AutoActivateTool then
+        pcall(function() equippedTool:Activate() end)
+    end
+end
+
+local function cancelTween()
+    if activeTween then pcall(function() activeTween:Cancel() end); activeTween = nil end
+end
+
+local function moveToPart(partOrCFrame)
+    local root, hum = getRoot(), getHum()
+    if not root or not partOrCFrame then return false end
+    if typeof(partOrCFrame) == "Instance" and not partOrCFrame.Parent then return false end
+    if hum and hum.SeatPart then hum.Sit = false end
+    local targetPos = typeof(partOrCFrame) == "CFrame"
+        and (partOrCFrame.Position + Vector3.new(0, 2, 0))
+        or (partOrCFrame.Position + Vector3.new(0, 3.2, 0))
+    local dist = (root.Position - targetPos).Magnitude
+    if dist <= 6 then return true end
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+    if Config.UseTweenMove then
+        cancelTween()
+        local startPos = root.Position
+        local duration = math.clamp(dist / math.max(Config.TweenSpeed, 20), 0.1, 10)
+        activeTween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = CFrame.new(targetPos) })
+        activeTween:Play()
+        local stuckTimer, lastCheckPos = 0, root.Position
+        while activeTween and activeTween.PlaybackState == Enum.PlaybackState.Playing and isAlive do
+            if (typeof(partOrCFrame) == "Instance" and not partOrCFrame.Parent) or not isCharacterReady() then
+                cancelTween(); return false
+            end
+            local dt = task.wait(0.2)
+            root.AssemblyLinearVelocity = Vector3.zero
+            if (root.Position - lastCheckPos).Magnitude < 0.5 then
+                stuckTimer += dt
+                if stuckTimer >= 2.2 then
+                    cancelTween()
+                    if hum then hum.Jump = true end
+                    root.CFrame = CFrame.new(startPos + Vector3.new(0, 6, 0))
+                    return false
+                end
+            else stuckTimer = 0; lastCheckPos = root.Position end
+        end
+        return (root.Position - targetPos).Magnitude <= 10
+    else
+        root.CFrame = CFrame.new(targetPos)
+        task.wait(0.06)
+        return true
+    end
+end
+
+local function triggerInteract(obj, part)
+    if not obj or not obj.Parent then return false end
+    local ok = false
+    if obj:IsA("ProximityPrompt") then
+        local holdTime = math.clamp(obj.HoldDuration or 0, 0.06, 1.5)
+        pcall(function()
+            obj.RequiresLineOfSight = false
+            obj.MaxActivationDistance = math.max(obj.MaxActivationDistance, 18)
+        end)
+        if Exec.HasFirePrompt then
+            pcall(function() obj.HoldDuration = 0 end)
+            ok = pcall(fireproximityprompt, obj)
+        end
+        if not ok then
+            ok = pcall(function()
+                obj:InputHoldBegin(); task.wait(holdTime); obj:InputHoldEnd()
+            end)
+        end
+    elseif obj:IsA("ClickDetector") and Exec.HasFireClick then
+        ok = pcall(fireclickdetector, obj)
+    elseif obj:IsA("TouchTransmitter") and part and Exec.HasFireTouch then
+        local root = getRoot()
+        if root then
+            ok = pcall(function()
+                firetouchinterest(root, part, 0); task.wait(0.05); firetouchinterest(root, part, 1)
+            end)
+        end
+    end
+    if ok then Stats.Actions += 1 end
+    return ok
+end
+
+local function isFishTarget(obj, part)
+    local text = tostring(part and part.Name or "") .. " "
+              .. tostring(obj and obj.Name or "") .. " "
+              .. tostring(obj and obj.ObjectText or "") .. " "
+              .. tostring(obj and obj.ActionText or "")
+    return matchesKeywords(text, Config.Keywords.FishRod)
+end
+
+local function executeCategory(keywordList, label, includeTouches, equipKeywords)
+    if not isCharacterReady() then return false end
+    if equipKeywords then autoEquipAndUseByKeywords(equipKeywords) end
+    local obj, part = findNearestByKeywords(keywordList, includeTouches, false)
+    if obj and part then
+        Stats.LastTarget = label .. " (" .. part.Name .. ")"
+        if moveToPart(part) then
+            local success = triggerInteract(obj, part)
+            -- FIX #3: fish prompt cooldown อิง FishSlowDelay เพื่อให้ humanize ทำงานจริง
+            local cd = 4
+            if isFishTarget(obj, part) then
+                cd = math.max(1.0, ((Config.FishSlowDelay or 800) / 1000) + 0.2)
+            end
+            setCooldown(obj, success and cd or 8)
+            if not success then Stats.Skipped += 1 end
+            return success
+        else
+            setCooldown(obj, 8); Stats.Skipped += 1
+        end
+    end
+    return false
+end
+
+-- ==========================================
+-- 3b. Humanize / Anti-GrindWatch (Auto Fish)
+-- ==========================================
+local fishCounter = { count = 0, hourStart = os.clock() }
+
+local function resetFishCounterIfNeeded()
+    if os.clock() - fishCounter.hourStart >= 3600 then
+        fishCounter.count = 0
+        fishCounter.hourStart = os.clock()
+    end
+end
+
+local function canFishNow()
+    resetFishCounterIfNeeded()
+    return fishCounter.count < Config.FishHourlyLimit
+end
+
+local function getFishDelay()
+    if not Config.HumanizeFish then
+        return Config.ActionDelay or 0.4
+    end
+    local lo = math.min(Config.FishFastDelay, Config.FishSlowDelay) / 1000
+    local hi = math.max(Config.FishFastDelay, Config.FishSlowDelay) / 1000
+    local r  = (math.random() + math.random()) / 2
+    return lo + (hi - lo) * r
+end
+
+local function tryReleaseIllegal()
+    if not Config.ReleaseIllegal then return false end
+    local root = getRoot()
+    if not root then return false end
+    local releaseKeys = { "release", "drop", "ปล่อย", "ทิ้ง", "return", "throw", "discard" }
+    for prompt in pairs(Cache.Prompts) do
+        if prompt.Parent and prompt.Enabled and not isCooldown(prompt) then
+            local part = getPartFromObj(prompt)
+            if part then
+                local text = tostring(prompt.ActionText or "") .. " "
+                          .. tostring(prompt.ObjectText or "") .. " "
+                          .. tostring(part.Name or "")
+                if matchesKeywords(text, releaseKeys)
+                or matchesKeywords(text, Config.IllegalKeywords) then
+                    if (part.Position - root.Position).Magnitude <= 30 then
+                        triggerInteract(prompt, part)
+                        setCooldown(prompt, 4)
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- ==========================================
+-- 4. UI
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "KonTaiHubUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 999999
+ScreenGui.Parent = guiParent
+
+local ToastHolder = Instance.new("Frame")
+ToastHolder.Size = UDim2.new(0, 300, 0, 210)
+ToastHolder.Position = UDim2.new(1, -316, 1, -226)
+ToastHolder.BackgroundTransparency = 1
+ToastHolder.Parent = ScreenGui
+local ToastLayout = Instance.new("UIListLayout", ToastHolder)
+ToastLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+ToastLayout.Padding = UDim.new(0, 6)
+
+local function notify(msg)
+    if Config.MuteNotifications then return end
+    local toast = Instance.new("Frame")
+    toast.Size = UDim2.new(1, 0, 0, 36)
+    toast.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+    toast.BackgroundTransparency = 0.08
+    toast.Parent = ToastHolder
+    Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 8)
+    Instance.new("UIStroke", toast).Color = Color3.fromRGB(70, 70, 78)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -18, 1, 0); lbl.Position = UDim2.new(0, 9, 0, 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = msg
+    lbl.TextColor3 = Color3.fromRGB(242, 242, 242)
+    lbl.Font = Enum.Font.GothamMedium; lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = toast
+    task.delay(2.5, function()
+        if toast and toast.Parent then
+            TweenService:Create(toast, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(lbl, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
+            task.wait(0.26)
+            if toast then toast:Destroy() end
+        end
+    end)
+end
+
+local FloatBtn = Instance.new("TextButton")
+FloatBtn.Name = "FloatingToggle"
+FloatBtn.Size = UDim2.new(0, 48, 0, 48)
+FloatBtn.Position = UDim2.new(0, 18, 0.5, -24)
+FloatBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+FloatBtn.Text = "KT"; FloatBtn.TextColor3 = Color3.fromRGB(245, 245, 245)
+FloatBtn.Font = Enum.Font.GothamBold; FloatBtn.TextSize = 15
+FloatBtn.Visible = Config.ShowFloatBtn
+FloatBtn.Parent = ScreenGui
+Instance.new("UICorner", FloatBtn).CornerRadius = UDim.new(1, 0)
+local floatStroke = Instance.new("UIStroke", FloatBtn)
+floatStroke.Color = Color3.fromRGB(95, 95, 105); floatStroke.Thickness = 1.4
+
+local FloatStatusDot = Instance.new("Frame")
+FloatStatusDot.Size = UDim2.new(0, 10, 0, 10)
+FloatStatusDot.Position = UDim2.new(1, -11, 0, 2)
+FloatStatusDot.BackgroundColor3 = Color3.fromRGB(120, 120, 130)
+FloatStatusDot.Parent = FloatBtn
+Instance.new("UICorner", FloatStatusDot).CornerRadius = UDim.new(1, 0)
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 635, 0, 445)
+MainFrame.Position = UDim2.new(0.5, -317, 0.5, -222)
+MainFrame.BackgroundColor3 = Themes[Config.ThemeName] and Themes[Config.ThemeName].Main or Themes.Monochrome.Main
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Parent = ScreenGui
+
+local MainScale = Instance.new("UIScale")
+MainScale.Parent = MainFrame
+local function updateResponsiveScale()
+    local cam = workspace.CurrentCamera
+    local autoScale = 1
+    if cam then
+        local vp = cam.ViewportSize
+        if vp.X < 680 or vp.Y < 480 then
+            autoScale = math.clamp(math.min((vp.X - 24) / 635, (vp.Y - 24) / 445), 0.52, 1)
+        end
+    end
+    MainScale.Scale = math.clamp(autoScale * Config.UIScale, 0.45, 1.35)
+end
+updateResponsiveScale()
+table.insert(connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(updateResponsiveScale))
+if workspace.CurrentCamera then
+    table.insert(connections, workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveScale))
+end
+
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+local MainStroke = Instance.new("UIStroke", MainFrame)
+MainStroke.Color = Themes[Config.ThemeName] and Themes[Config.ThemeName].Stroke or Themes.Monochrome.Stroke
+MainStroke.Thickness = 1.2
+
+local function makeDraggable(handle, target)
+    local dragging, dragStart, startPos, moved = false, nil, nil, false
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging, moved, dragStart, startPos = true, false, input.Position, target.Position
+        end
+    end)
+    table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 4 then moved = true end
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end))
+    table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+    return function() return moved end
+end
+local floatWasDragged = makeDraggable(FloatBtn, FloatBtn)
+
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 44); TopBar.BackgroundTransparency = 1
+TopBar.Parent = MainFrame
+makeDraggable(TopBar, MainFrame)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(0, 360, 1, 0); Title.Position = UDim2.new(0, 16, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "คนใต้เนทีฟ HUB  |  ASCENSION v102.2"
+Title.TextColor3 = Color3.fromRGB(242, 242, 242)
+Title.Font = Enum.Font.GothamBold; Title.TextSize = 14
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = TopBar
+
+local PanicBtn = Instance.new("TextButton")
+PanicBtn.Size = UDim2.new(0, 84, 0, 26)
+PanicBtn.Position = UDim2.new(1, -148, 0.5, -13)
+PanicBtn.BackgroundColor3 = Color3.fromRGB(165, 42, 42)
+PanicBtn.Text = "หยุดทั้งหมด"
+PanicBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+PanicBtn.Font = Enum.Font.GothamBold; PanicBtn.TextSize = 11
+PanicBtn.Parent = TopBar
+Instance.new("UICorner", PanicBtn).CornerRadius = UDim.new(0, 6)
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 26, 0, 26)
+MinBtn.Position = UDim2.new(1, -58, 0.5, -13)
+MinBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+MinBtn.Text = "—"; MinBtn.TextColor3 = Color3.fromRGB(210, 210, 210)
+MinBtn.Font = Enum.Font.GothamBold; MinBtn.TextSize = 12
+MinBtn.Parent = TopBar
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 26, 0, 26)
+CloseBtn.Position = UDim2.new(1, -28, 0.5, -13)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+CloseBtn.Text = "X"; CloseBtn.TextColor3 = Color3.fromRGB(210, 210, 210)
+CloseBtn.Font = Enum.Font.GothamBold; CloseBtn.TextSize = 12
+CloseBtn.Parent = TopBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(1, -24, 0, 28)
+SearchBox.Position = UDim2.new(0, 12, 0, 48)
+SearchBox.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+SearchBox.PlaceholderText = "ค้นหาฟังก์ชันทั้งหมด..."
+SearchBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 125)
+SearchBox.Text = ""; SearchBox.TextColor3 = Color3.fromRGB(235, 235, 235)
+SearchBox.Font = Enum.Font.Gotham; SearchBox.TextSize = 12
+SearchBox.ClearTextOnFocus = false
+SearchBox.Parent = MainFrame
+Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 7)
+Instance.new("UIStroke", SearchBox).Color = Color3.fromRGB(40, 40, 46)
+
+local Sidebar = Instance.new("Frame")
+Sidebar.Size = UDim2.new(0, 138, 1, -92)
+Sidebar.Position = UDim2.new(0, 12, 0, 82)
+Sidebar.BackgroundColor3 = Themes[Config.ThemeName] and Themes[Config.ThemeName].Sidebar or Themes.Monochrome.Sidebar
+Sidebar.Parent = MainFrame
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 8)
+Instance.new("UIListLayout", Sidebar).Padding = UDim.new(0, 5)
+local SidePad = Instance.new("UIPadding", Sidebar)
+SidePad.PaddingTop = UDim.new(0, 8)
+SidePad.PaddingLeft = UDim.new(0, 6)
+SidePad.PaddingRight = UDim.new(0, 6)
+
+local ContentArea = Instance.new("Frame")
+ContentArea.Size = UDim2.new(1, -166, 1, -92)
+ContentArea.Position = UDim2.new(0, 156, 0, 82)
+ContentArea.BackgroundTransparency = 1
+ContentArea.Parent = MainFrame
+
+local Pages, TabButtons, allItems = {}, {}, {}
+local activeTab = nil
+local activeTheme = Themes[Config.ThemeName] or Themes.Monochrome
+
+local function switchTab(tabName)
+    activeTab = tabName
+    for name, page in pairs(Pages) do page.Visible = (name == tabName) end
+    for name, btn in pairs(TabButtons) do
+        if name == tabName then
+            btn.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+            btn.TextColor3 = activeTheme.Accent
+        else
+            btn.BackgroundColor3 = activeTheme.Sidebar
+            btn.TextColor3 = Color3.fromRGB(150, 150, 160)
+        end
+    end
+end
+
+local function createTab(tabName)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 34)
+    btn.BackgroundColor3 = activeTheme.Sidebar
+    btn.Text = tabName; btn.TextColor3 = Color3.fromRGB(150, 150, 160)
+    btn.Font = Enum.Font.GothamMedium; btn.TextSize = 12
+    btn.Parent = Sidebar
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    TabButtons[tabName] = btn
+
+    local page = Instance.new("ScrollingFrame")
+    page.Size = UDim2.new(1, 0, 1, 0); page.BackgroundTransparency = 1
+    page.ScrollBarThickness = 3; page.ScrollBarImageColor3 = Color3.fromRGB(80, 80, 90)
+    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.Visible = false; page.Parent = ContentArea
+    Instance.new("UIListLayout", page).Padding = UDim.new(0, 7)
+    local pad = Instance.new("UIPadding", page)
+    pad.PaddingRight = UDim.new(0, 6); pad.PaddingBottom = UDim.new(0, 10)
+
+    Pages[tabName] = page
+    btn.MouseButton1Click:Connect(function() SearchBox.Text = ""; switchTab(tabName) end)
+    return page
+end
+
+local function addSection(page, titleText)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 22); lbl.BackgroundTransparency = 1
+    lbl.Text = titleText; lbl.TextColor3 = Color3.fromRGB(165, 165, 175)
+    lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = page
+    table.insert(allItems, { frame = lbl, text = string.lower(titleText) })
+end
+
+local function addToggle(page, labelText, configKey, onChange)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 38)
+    row.BackgroundColor3 = Color3.fromRGB(21, 21, 25)
+    row.Parent = page
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UIStroke", row).Color = Color3.fromRGB(36, 36, 42)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -68, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = labelText
+    lbl.TextColor3 = Color3.fromRGB(235, 235, 235)
+    lbl.Font = Enum.Font.GothamMedium; lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = row
+
+    local switch = Instance.new("TextButton")
+    switch.Size = UDim2.new(0, 44, 0, 22); switch.Position = UDim2.new(1, -54, 0.5, -11)
+    switch.Text = ""; switch.Parent = row
+    Instance.new("UICorner", switch).CornerRadius = UDim.new(1, 0)
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 16, 0, 16); knob.Parent = switch
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+    local function refresh(state)
+        if state then
+            switch.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
+            knob.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
+            knob.Position = UDim2.new(1, -19, 0.5, -8)
+        else
+            switch.BackgroundColor3 = Color3.fromRGB(48, 48, 56)
+            knob.BackgroundColor3 = Color3.fromRGB(170, 170, 180)
+            knob.Position = UDim2.new(0, 3, 0.5, -8)
+        end
+    end
+    refresh(Config[configKey])
+    toggleUpdaters[configKey] = refresh
+
+    -- FIX #1: saveConfig() ย้ายไปหลัง onChange
+    switch.MouseButton1Click:Connect(function()
+        Config[configKey] = not Config[configKey]
+        refresh(Config[configKey])
+        if onChange then task.spawn(onChange, Config[configKey]) end
+        saveConfig()
+    end)
+    table.insert(allItems, { frame = row, text = string.lower(labelText) })
+end
+
+local function addButton(page, labelText, onClick)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 35)
+    btn.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    btn.Text = labelText; btn.TextColor3 = Color3.fromRGB(238, 238, 238)
+    btn.Font = Enum.Font.GothamMedium; btn.TextSize = 12
+    btn.Parent = page
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+    Instance.new("UIStroke", btn).Color = Color3.fromRGB(44, 44, 52)
+    btn.MouseButton1Click:Connect(function() task.spawn(onClick) end)
+    table.insert(allItems, { frame = btn, text = string.lower(labelText) })
+    return btn
+end
+
+local function addStepper(page, labelText, configKey, step, minVal, maxVal, formatFn, onChange)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 38)
+    row.BackgroundColor3 = Color3.fromRGB(21, 21, 25)
+    row.Parent = page
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UIStroke", row).Color = Color3.fromRGB(36, 36, 42)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -145, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = labelText
+    lbl.TextColor3 = Color3.fromRGB(235, 235, 235)
+    lbl.Font = Enum.Font.GothamMedium; lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local valLbl = Instance.new("TextLabel")
+    valLbl.Size = UDim2.new(0, 62, 1, 0); valLbl.Position = UDim2.new(1, -132, 0, 0)
+    valLbl.BackgroundTransparency = 1; valLbl.TextColor3 = Color3.fromRGB(200, 200, 210)
+    valLbl.Font = Enum.Font.GothamBold; valLbl.TextSize = 12
+    valLbl.Parent = row
+
+    local minus = Instance.new("TextButton")
+    minus.Size = UDim2.new(0, 28, 0, 24); minus.Position = UDim2.new(1, -66, 0.5, -12)
+    minus.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
+    minus.Text = "-"; minus.TextColor3 = Color3.fromRGB(240, 240, 240)
+    minus.Font = Enum.Font.GothamBold; minus.TextSize = 14
+    minus.Parent = row
+    Instance.new("UICorner", minus).CornerRadius = UDim.new(0, 6)
+
+    local plus = Instance.new("TextButton")
+    plus.Size = UDim2.new(0, 28, 0, 24); plus.Position = UDim2.new(1, -34, 0.5, -12)
+    plus.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
+    plus.Text = "+"; plus.TextColor3 = Color3.fromRGB(240, 240, 240)
+    plus.Font = Enum.Font.GothamBold; plus.TextSize = 14
+    plus.Parent = row
+    Instance.new("UICorner", plus).CornerRadius = UDim.new(0, 6)
+
+    local function updateVal()
+        valLbl.Text = formatFn and formatFn(Config[configKey]) or tostring(Config[configKey])
+    end
+    updateVal()
+    local function applyDelta(delta)
+        Config[configKey] = math.clamp(math.floor((Config[configKey] + delta) * 100 + 0.5) / 100, minVal, maxVal)
+        updateVal()
+        if onChange then task.spawn(onChange, Config[configKey]) end
+        saveConfig()
+    end
+    minus.MouseButton1Click:Connect(function() applyDelta(-step) end)
+    plus.MouseButton1Click:Connect(function() applyDelta(step) end)
+    table.insert(allItems, { frame = row, text = string.lower(labelText) })
+end
+
+local TabDash     = createTab("แดชบอร์ด")
+local TabAuto     = createTab("ฟาร์มอัตโนมัติ")
+local TabMovement = createTab("ตัวละคร & วาร์ป")
+local TabVisual   = createTab("มองเห็น & ภาพ")
+local TabSetting  = createTab("ตั้งค่า & เครื่องมือ")
+switchTab("แดชบอร์ด")
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    local q = string.lower(SearchBox.Text:match("^%s*(.-)%s*$") or "")
+    if q == "" then
+        for _, item in ipairs(allItems) do item.frame.Visible = true end
+        switchTab(activeTab or "แดชบอร์ด")
+        return
+    end
+    for _, page in pairs(Pages) do page.Visible = true end
+    for _, item in ipairs(allItems) do
+        item.frame.Visible = string.find(item.text, q, 1, true) ~= nil
+    end
+end)
+
+local function stopAllFeatures(reason)
+    cancelTween(); cleanupFly()
+    local farmKeys = {
+        "AutoPlay","AutoStealDurian","AutoRubber","AutoPalm","AutoFish","AutoBetta",
+        "AutoCrabTrap","AutoSellAll","AutoBoardBoat","AutoCollectAll","PromptAura",
+        "SpeedHack","JumpHack","InfJump","NoClip","FlyMode"
+    }
+    for _, k in ipairs(farmKeys) do
+        Config[k] = false
+        if toggleUpdaters[k] then toggleUpdaters[k](false) end
+    end
+    local h = getHum()
+    if h then h.WalkSpeed = 16; h.JumpPower = 50 end
+    if Config.AutoReturnSafe and savedSafeCFrame then
+        local r = getRoot(); if r then r.CFrame = savedSafeCFrame end
+    end
+    farmActiveStart = nil
+    Stats.LastTarget = reason or "หยุดฉุกเฉินแล้ว"
+    saveConfig()
+    notify(reason or "หยุดการทำงานทั้งหมดแล้ว")
+end
+
+-- ==========================================
+-- Tab 1: แดชบอร์ด
+-- ==========================================
+addSection(TabDash, "สถานะการทำงาน & Executor")
+local DashCard = Instance.new("Frame")
+DashCard.Size = UDim2.new(1, 0, 0, 128)
+DashCard.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+DashCard.Parent = TabDash
+Instance.new("UICorner", DashCard).CornerRadius = UDim.new(0, 8)
+Instance.new("UIStroke", DashCard).Color = Color3.fromRGB(40, 40, 48)
+
+local DashLabel = Instance.new("TextLabel")
+DashLabel.Size = UDim2.new(1, -20, 1, -12); DashLabel.Position = UDim2.new(0, 10, 0, 6)
+DashLabel.BackgroundTransparency = 1
+DashLabel.TextColor3 = Color3.fromRGB(230, 230, 236)
+DashLabel.Font = Enum.Font.Gotham; DashLabel.TextSize = 12
+DashLabel.TextXAlignment = Enum.TextXAlignment.Left
+DashLabel.TextYAlignment = Enum.TextYAlignment.Top
+DashLabel.TextWrapped = true
+DashLabel.Parent = DashCard
+
+addSection(TabDash, "เรดาร์ 3 เป้าหมายใกล้ตัว (คลิกเพื่อวาร์ปทันที)")
+local RadarButtons, radarTargets = {}, {}
+for i = 1, 3 do
+    local rBtn = addButton(TabDash, string.format("%d. กำลังสแกนเป้าหมาย...", i), function()
+        local part = radarTargets[i]
+        if part and part.Parent then
+            moveToPart(part); notify("วาร์ปไปที่ " .. part.Name .. " แล้ว")
+        else notify("ยังไม่มีเป้าหมายในช่องนี้") end
+    end)
+    table.insert(RadarButtons, rBtn)
+end
+
+addSection(TabDash, "โหมดสำเร็จรูป (Quick Presets)")
+addButton(TabDash, "เปิดโหมดฟาร์มครบวงจร (Auto Play + Auto Equip + Anti-Void)", function()
+    Config.AutoPlay = true; Config.AutoEquipTool = true
+    Config.AutoActivateTool = true; Config.AntiVoid = true; Config.AntiAFK = true
+    for _, k in ipairs({ "AutoPlay","AutoEquipTool","AutoActivateTool","AntiVoid","AntiAFK" }) do
+        if toggleUpdaters[k] then toggleUpdaters[k](true) end
+    end
+    farmActiveStart = os.clock(); saveConfig()
+    notify("เปิดโหมดฟาร์มครบวงจรแล้ว")
+end)
+
+addButton(TabDash, "โหมดเดินทางอิสระ (Fly + NoClip + FullBright)", function()
+    Config.FlyMode = true; Config.NoClip = true; Config.FullBright = true
+    Lighting.Brightness = 2; Lighting.ClockTime = 14
+    Lighting.FogEnd = 100000; Lighting.GlobalShadows = false
+    for _, k in ipairs({ "FlyMode","NoClip","FullBright" }) do
+        if toggleUpdaters[k] then toggleUpdaters[k](true) end
+    end
+    saveConfig(); notify("เปิดโหมดเดินทางอิสระแล้ว")
+end)
+
+addButton(TabDash, "ล้างคูลดาวน์เป้าหมายที่ถูกข้ามทั้งหมด", function()
+    targetCooldowns = {}; Stats.Skipped = 0
+    notify("ล้างคูลดาวน์เป้าหมายเรียบร้อย")
+end)
+
+-- ==========================================
+-- Tab 2: ฟาร์มอัตโนมัติ
+-- ==========================================
+addSection(TabAuto, "ระบบฟาร์มหลัก")
+addToggle(TabAuto, "เล่นอัตโนมัติทั้งหมด (Auto Play + Auto Sell)", "AutoPlay", function(on)
+    farmActiveStart = on and os.clock() or nil
+    notify(on and "เริ่ม Auto Play" or "หยุด Auto Play")
+end)
+addToggle(TabAuto, "เก็บของ / กดโต้ตอบอัตโนมัติทั้งหมด (Prompt + Click)", "AutoCollectAll")
+addToggle(TabAuto, "ออร่ากดปุ่มรอบตัวอัตโนมัติ (Prompt + Click ไม่วาร์ป)", "PromptAura")
+addStepper(TabAuto, "ระยะออร่ากดปุ่มรอบตัว (Aura Range)", "AuraRange", 5, 5, 35, function(v) return v .. " ม." end)
+addToggle(TabAuto, "ขโมย/เก็บทุเรียนอัตโนมัติ", "AutoStealDurian")
+addToggle(TabAuto, "กรีดยาง / เก็บขี้ยางอัตโนมัติ", "AutoRubber")
+addToggle(TabAuto, "เก็บปาล์มอัตโนมัติ", "AutoPalm")
+addToggle(TabAuto, "ตกปลาอัตโนมัติ (ถือเบ็ดให้อัตโนมัติ)", "AutoFish")
+addToggle(TabAuto, "ช้อนปลากัดอัตโนมัติ (ถือสวิงให้อัตโนมัติ)", "AutoBetta")
+addToggle(TabAuto, "กู้ไซปู / กระชังปูอัตโนมัติ", "AutoCrabTrap")
+addToggle(TabAuto, "ขายของที่ตลาดอัตโนมัติ", "AutoSellAll")
+addToggle(TabAuto, "ถืออุปกรณ์ที่เกี่ยวข้องอัตโนมัติ (Auto Equip)", "AutoEquipTool")
+addToggle(TabAuto, "กดใช้งานอุปกรณ์อัตโนมัติ (Auto Activate Tool)", "AutoActivateTool")
+
+addSection(TabAuto, "การเดินทางขณะฟาร์ม & เวลา")
+addToggle(TabAuto, "เดินแบบสมูท (Tween Move) แทนวาร์ป", "UseTweenMove")
+addToggle(TabAuto, "กลับจุดปลอดภัยอัตโนมัติเมื่อสั่งหยุดฟาร์ม", "AutoReturnSafe")
+addStepper(TabAuto, "ความเร็ว Tween Move", "TweenSpeed", 20, 40, 350)
+addStepper(TabAuto, "ระยะสแกนเป้าหมายสูงสุด", "MaxFarmRange", 250, 100, 5000, function(v) return v .. " ม." end)
+addStepper(TabAuto, "หน่วงเวลากด (Action Delay)", "ActionDelay", 0.1, 0.1, 3.0, function(v) return v .. " วิ" end)
+addStepper(TabAuto, "เก็บกี่ครั้งก่อนไปขาย (Auto Play)", "CollectBeforeSell", 1, 1, 30)
+addStepper(TabAuto, "ตั้งเวลาหยุดฟาร์มอัตโนมัติ (0 = ไม่จำกัด)", "AutoStopMinutes", 5, 0, 180, function(v)
+    return v == 0 and "ปิด" or (v .. " นาที")
+end)
+
+addSection(TabAuto, "🐟 Humanize / กัน GrindWatch (Auto Fish)")
+addToggle(TabAuto, "สุ่มเวลากดแบบมนุษย์ (Anti-GrindWatch)", "HumanizeFish")
+addStepper(TabAuto, "ดีเลย์เร็วสุด (ms)", "FishFastDelay", 50, 100, 1500,
+    function(v) return v .. " ms" end)
+addStepper(TabAuto, "ดีเลย์ช้าสุด (ms)", "FishSlowDelay", 50, 200, 3000,
+    function(v) return v .. " ms" end)
+addStepper(TabAuto, "เพดานปลาต่อชั่วโมง", "FishHourlyLimit", 10, 50, 450)
+addToggle(TabAuto, "ปล่อยปลาผิดกฎหมายอัตโนมัติ", "ReleaseIllegal")
+
+-- ==========================================
+-- Tab 3: ตัวละคร & วาร์ป
+-- ==========================================
+addSection(TabMovement, "ความสามารถตัวละคร & การบิน")
+addToggle(TabMovement, "บินอิสระ (Fly Mode - ใช้ WASD / จอย)", "FlyMode", function(on)
+    if not on then cleanupFly() end
+end)
+addToggle(TabMovement, "ใช้ปุ่ม F เพื่อสลับเปิด/ปิดการบิน", "UseFlyKey")
+addStepper(TabMovement, "ความเร็วการบิน (Fly Speed)", "FlySpeed", 10, 20, 250)
+addToggle(TabMovement, "วิ่งไว (Speed Hack)", "SpeedHack", function(on)
+    if not on then local h = getHum() if h then h.WalkSpeed = 16 end end
+end)
+addStepper(TabMovement, "ระดับความเร็ววิ่ง", "WalkSpeed", 4, 16, 150)
+addToggle(TabMovement, "กระโดดสูง (Jump Hack)", "JumpHack", function(on)
+    if not on then local h = getHum() if h then h.JumpPower = 50 end end
+end)
+addStepper(TabMovement, "ระดับพลังกระโดด", "JumpPower", 10, 50, 250)
+addToggle(TabMovement, "กระโดดกลางอากาศไม่จำกัด (Infinite Jump)", "InfJump")
+addToggle(TabMovement, "เดินทะลุสิ่งกีดขวาง (NoClip)", "NoClip")
+addToggle(TabMovement, "กันตกแมพอัตโนมัติ (Anti-Void)", "AntiVoid")
+addToggle(TabMovement, "กด Ctrl + คลิกซ้าย เพื่อวาร์ปไปจุดเมาส์", "CtrlClickTP")
+
+addSection(TabMovement, "วาร์ปสถานที่ & จุดปลอดภัย & ผู้เล่น")
+addToggle(TabMovement, "ขึ้นเรืออัตโนมัติเมื่อใกล้ (Auto Board Boat)", "AutoBoardBoat")
+
+local function warpToCategory(key, label)
+    local _, part = findNearestByKeywords(Config.Keywords[key], true, true)
+    if part then moveToPart(part); notify("วาร์ปไป " .. label .. " แล้ว")
+    else notify("ไม่พบ " .. label .. " ในแมพนี้") end
+end
+
+addButton(TabMovement, "บันทึกจุดปลอดภัย (Safe Spot) สำหรับ Auto Return", function()
+    local r = getRoot()
+    if r then savedSafeCFrame = r.CFrame; notify("บันทึกจุดปลอดภัยแล้ว") end
+end)
+addButton(TabMovement, "วาร์ปไปตลาด / จุดขายของ", function() warpToCategory("Sell", "ตลาด") end)
+addButton(TabMovement, "วาร์ปไปอู่ / แต่งรถ", function() warpToCategory("Garage", "อู่") end)
+addButton(TabMovement, "วาร์ปไปที่เรือ", function() warpToCategory("Boat", "เรือ") end)
+
+local selectedPlayerIdx = 1
+local function getOtherPlayers()
+    local list = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then table.insert(list, p) end
+    end
+    return list
+end
+
+local SelectPlayerBtn
+SelectPlayerBtn = addButton(TabMovement, "เลือกผู้เล่น: (คลิกเพื่อสลับชื่อ)", function()
+    local list = getOtherPlayers()
+    if #list == 0 then SelectPlayerBtn.Text = "เลือกผู้เล่น: ไม่มีผู้เล่นอื่น"; return end
+    selectedPlayerIdx = (selectedPlayerIdx % #list) + 1
+    SelectPlayerBtn.Text = "เลือกผู้เล่น: " .. list[selectedPlayerIdx].Name
+end)
+
+addButton(TabMovement, "วาร์ปไปหาผู้เล่นที่เลือก", function()
+    local list = getOtherPlayers()
+    if #list == 0 then return notify("ไม่มีผู้เล่นอื่นในเซิร์ฟเวอร์") end
+    local target = list[((selectedPlayerIdx - 1) % #list) + 1]
+    local tRoot = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+    if tRoot then moveToPart(tRoot.CFrame); notify("วาร์ปไปหา " .. target.Name .. " แล้ว")
+    else notify("ไม่พบตำแหน่งของ " .. (target and target.Name or "ผู้เล่น")) end
+end)
+
+addSection(TabMovement, "จุดวาร์ปที่บันทึกไว้ (บันทึกแยกตามแมพ)")
+local WaypointBox = Instance.new("TextBox")
+WaypointBox.Size = UDim2.new(1, 0, 0, 34)
+WaypointBox.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+WaypointBox.PlaceholderText = "พิมพ์ชื่อจุดวาร์ป (เช่น บ้าน, สวนทุเรียน)..."
+WaypointBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 125)
+WaypointBox.Text = ""; WaypointBox.TextColor3 = Color3.fromRGB(240, 240, 240)
+WaypointBox.Font = Enum.Font.Gotham; WaypointBox.TextSize = 12
+WaypointBox.Parent = TabMovement
+Instance.new("UICorner", WaypointBox).CornerRadius = UDim.new(0, 8)
+Instance.new("UIStroke", WaypointBox).Color = Color3.fromRGB(40, 40, 48)
+
+local WaypointContainer = Instance.new("Frame")
+WaypointContainer.Size = UDim2.new(1, 0, 0, 0)
+WaypointContainer.AutomaticSize = Enum.AutomaticSize.Y
+WaypointContainer.BackgroundTransparency = 1
+WaypointContainer.Parent = TabMovement
+Instance.new("UIListLayout", WaypointContainer).Padding = UDim.new(0, 6)
+
+local function rebuildWaypointsUI()
+    for _, child in ipairs(WaypointContainer:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+    local list = Config.Waypoints[PLACE_KEY] or {}
+    for idx, wp in ipairs(list) do
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 34)
+        row.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+        row.Parent = WaypointContainer
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+        Instance.new("UIStroke", row).Color = Color3.fromRGB(38, 38, 46)
+
+        local goBtn = Instance.new("TextButton")
+        goBtn.Size = UDim2.new(1, -46, 1, 0); goBtn.BackgroundTransparency = 1
+        goBtn.Text = "  วาร์ป: " .. wp.name
+        goBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
+        goBtn.Font = Enum.Font.GothamMedium; goBtn.TextSize = 12
+        goBtn.TextXAlignment = Enum.TextXAlignment.Left
+        goBtn.Parent = row
+        goBtn.MouseButton1Click:Connect(function()
+            moveToPart(CFrame.new(wp.pos[1], wp.pos[2], wp.pos[3]))
+            notify("วาร์ปไป '" .. wp.name .. "' แล้ว")
+        end)
+
+        local delBtn = Instance.new("TextButton")
+        delBtn.Size = UDim2.new(0, 32, 0, 24); delBtn.Position = UDim2.new(1, -38, 0.5, -12)
+        delBtn.BackgroundColor3 = Color3.fromRGB(130, 40, 40)
+        delBtn.Text = "ลบ"; delBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        delBtn.Font = Enum.Font.GothamBold; delBtn.TextSize = 11
+        delBtn.Parent = row
+        Instance.new("UICorner", delBtn).CornerRadius = UDim.new(0, 6)
+        delBtn.MouseButton1Click:Connect(function()
+            table.remove(Config.Waypoints[PLACE_KEY], idx)
+            saveConfig(); rebuildWaypointsUI()
+            notify("ลบจุดวาร์ปแล้ว")
+        end)
+    end
+end
+
+addButton(TabMovement, "+ บันทึกตำแหน่งปัจจุบันเป็นจุดวาร์ป", function()
+    local r = getRoot()
+    if not r then return notify("ไม่พบตัวละคร") end
+    local name = WaypointBox.Text:match("^%s*(.-)%s*$")
+    if name == "" then name = "จุดที่ " .. (#Config.Waypoints[PLACE_KEY] + 1) end
+    table.insert(Config.Waypoints[PLACE_KEY], {
+        name = name,
+        pos = { math.floor(r.Position.X), math.floor(r.Position.Y), math.floor(r.Position.Z) }
+    })
+    WaypointBox.Text = ""; saveConfig(); rebuildWaypointsUI()
+    notify("บันทึกจุดวาร์ป '" .. name .. "' แล้ว")
+end)
+rebuildWaypointsUI()
+
+-- ==========================================
+-- Tab 4: มองเห็น & ภาพ
+-- ==========================================
+addSection(TabVisual, "ตัวช่วยมองเห็นเป้าหมาย & ผู้เล่น")
+
+local function clearESPTable(tbl)
+    for _, entry in pairs(tbl) do
+        if entry.holder and entry.holder.Parent then entry.holder:Destroy() end
+    end
+    table.clear(tbl)
+end
+
+local function updateESPObject(tbl, target, tag, infoStr, color)
+    if not target or not target.Parent then return end
+    local existing = tbl[target]
+    if existing and existing.holder and existing.holder.Parent then
+        if existing.label then
+            existing.label.Text = tag .. (infoStr ~= "" and (" [" .. infoStr .. "]") or "")
+        end
+        return
+    end
+    local holder = Instance.new("Folder"); holder.Name = "KT_ESP"
+    local hl = Instance.new("Highlight")
+    hl.Adornee = target; hl.FillColor = color
+    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+    hl.FillTransparency = 0.72
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = holder
+    local adorneePart = target:IsA("BasePart") and target or target:FindFirstChildWhichIsA("BasePart")
+    local txtLabel = nil
+    if adorneePart then
+        local bb = Instance.new("BillboardGui")
+        bb.Adornee = adorneePart
+        bb.Size = UDim2.new(0, 175, 0, 26)
+        bb.StudsOffset = Vector3.new(0, 3, 0)
+        bb.AlwaysOnTop = true; bb.Parent = holder
+        txtLabel = Instance.new("TextLabel")
+        txtLabel.Size = UDim2.new(1, 0, 1, 0); txtLabel.BackgroundTransparency = 1
+        txtLabel.Text = tag .. (infoStr ~= "" and (" [" .. infoStr .. "]") or "")
+        txtLabel.TextColor3 = color
+        txtLabel.TextStrokeTransparency = 0.2
+        txtLabel.Font = Enum.Font.GothamBold; txtLabel.TextSize = 11
+        txtLabel.Parent = bb
+    end
+    holder.Parent = ScreenGui
+    tbl[target] = { holder = holder, label = txtLabel }
+end
+
+addToggle(TabVisual, "ไฮไลท์เป้าหมายฟาร์ม + ชื่อ + ระยะ (Target ESP)", "TargetESP", function(on)
+    if not on then clearESPTable(espEntries) end
+end)
+addToggle(TabVisual, "ไฮไลท์ผู้เล่น + ระยะ + เลือด HP (Player ESP)", "PlayerESP", function(on)
+    if not on then clearESPTable(playerEspEntries) end
+end)
+addToggle(TabVisual, "ภาพสว่างตลอดเวลา (FullBright)", "FullBright", function(on)
+    if on then
+        Lighting.Brightness = 2; Lighting.ClockTime = 14
+        Lighting.FogEnd = 100000; Lighting.GlobalShadows = false
+    else
+        Lighting.Brightness = origLighting.Brightness
+        Lighting.ClockTime = origLighting.ClockTime
+        Lighting.FogEnd = origLighting.FogEnd
+        Lighting.GlobalShadows = origLighting.GlobalShadows
+    end
+end)
+addToggle(TabVisual, "ปลดล็อกซูมกล้องไกลสุด 400 ม. (Unlock Max Zoom)", "UnlockMaxZoom", function(on)
+    player.CameraMaxZoomDistance = on and 400 or origMaxZoom
+end)
+if Config.UnlockMaxZoom then player.CameraMaxZoomDistance = 400 end
+addStepper(TabVisual, "มุมมองกล้อง (Camera FOV)", "CameraFOV", 5, 50, 120, nil, function(val)
+    local cam = workspace.CurrentCamera; if cam then cam.FieldOfView = val end
+end)
+addButton(TabVisual, "เร่ง FPS (ลดเงาและเอฟเฟกต์ในแมพ)", function()
+    Lighting.GlobalShadows = false
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Smoke") or v:IsA("Fire") then
+            v.Enabled = false
+        elseif v:IsA("BasePart") then v.CastShadow = false end
+    end
+    notify("ปรับลดกราฟิกเพื่อเร่ง FPS แล้ว")
+end)
+
+-- ==========================================
+-- Tab 5: ตั้งค่า & เครื่องมือ
+-- ==========================================
+addSection(TabSetting, "การตั้งค่าทั่วไป")
+addToggle(TabSetting, "กันหลุดจากเกม (Anti-AFK)", "AntiAFK")
+addToggle(TabSetting, "ต่อเซิร์ฟเวอร์เดิมอัตโนมัติเมื่อหลุด (Auto Rejoin)", "AutoRejoinError")
+addToggle(TabSetting, "ปิดป๊อปอัปแจ้งเตือนมุมจอ (Mute Notifications)", "MuteNotifications")
+addToggle(TabSetting, "แสดงปุ่มลอย KT", "ShowFloatBtn", function(on) FloatBtn.Visible = on end)
+addStepper(TabSetting, "ขนาดหน้าต่าง UI (UI Scale)", "UIScale", 0.05, 0.7, 1.3,
+    function(v) return math.floor(v * 100) .. "%" end, function() updateResponsiveScale() end)
+
+local KeybindBtn = addButton(TabSetting, "ปุ่มเปิด/ปิดหน้าต่าง: " .. Config.ToggleKeyName, function()
+    listeningForKey = true
+    notify("กดปุ่มคีย์บอร์ดที่ต้องการตั้งค่า...")
+end)
+
+local function applyTheme(name)
+    local t = Themes[name]; if not t then return end
+    activeTheme = t; Config.ThemeName = name
+    MainFrame.BackgroundColor3 = t.Main
+    Sidebar.BackgroundColor3 = t.Sidebar
+    MainStroke.Color = t.Stroke
+    switchTab(activeTab or "แดชบอร์ด")
+    saveConfig(); notify("เปลี่ยนธีมเป็น " .. name)
+end
+
+addButton(TabSetting, "เปลี่ยนธีมสี (Monochrome / Midnight / Emerald)", function()
+    local order = { "Monochrome", "Midnight", "Emerald" }
+    local idx = table.find(order, Config.ThemeName) or 1
+    applyTheme(order[(idx % #order) + 1])
+end)
+
+addSection(TabSetting, "เพิ่มคีย์เวิร์ด & คำต้องห้าม (Blacklist)")
+local KwCategoryList = {
+    { key = "Durian", label = "ทุเรียน" },
+    { key = "Rubber", label = "ยาง" },
+    { key = "Palm", label = "ปาล์ม" },
+    { key = "Sell", label = "ตลาด" },
+    { key = "CrabTrap", label = "ไซปู" },
+    { key = "Betta", label = "ปลากัด" },
+    { key = "FishRod", label = "เบ็ดตกปลา" },
+}
+local selectedKwIdx = 1
+
+local KwCatBtn
+KwCatBtn = addButton(TabSetting, "หมวดคีย์เวิร์ดที่จะเพิ่ม: ทุเรียน (Durian)", function()
+    selectedKwIdx = (selectedKwIdx % #KwCategoryList) + 1
+    local cur = KwCategoryList[selectedKwIdx]
+    KwCatBtn.Text = "หมวดคีย์เวิร์ดที่จะเพิ่ม: " .. cur.label .. " (" .. cur.key .. ")"
+end)
+
+local CustomKwBox = Instance.new("TextBox")
+CustomKwBox.Size = UDim2.new(1, 0, 0, 34)
+CustomKwBox.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+CustomKwBox.PlaceholderText = "เพิ่มคีย์เวิร์ดเป้าหมาย เช่น tree, sellpoint แล้วกด Enter..."
+CustomKwBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 125)
+CustomKwBox.Text = ""; CustomKwBox.TextColor3 = Color3.fromRGB(240, 240, 240)
+CustomKwBox.Font = Enum.Font.Gotham; CustomKwBox.TextSize = 12
+CustomKwBox.Parent = TabSetting
+Instance.new("UICorner", CustomKwBox).CornerRadius = UDim.new(0, 8)
+Instance.new("UIStroke", CustomKwBox).Color = Color3.fromRGB(40, 40, 48)
+
+CustomKwBox.FocusLost:Connect(function(enter)
+    if enter and CustomKwBox.Text ~= "" then
+        local word = string.lower(CustomKwBox.Text:match("^%s*(.-)%s*$"))
+        local cur = KwCategoryList[selectedKwIdx]
+        if word ~= "" then
+            table.insert(Config.Keywords[cur.key], word)
+            saveConfig()
+            notify("เพิ่มคีย์เวิร์ด '" .. word .. "' ในหมวด " .. cur.label)
+        end
+        CustomKwBox.Text = ""
+    end
+end)
+
+local IgnoreKwBox = Instance.new("TextBox")
+IgnoreKwBox.Size = UDim2.new(1, 0, 0, 34)
+IgnoreKwBox.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+IgnoreKwBox.PlaceholderText = "เพิ่มคำต้องห้ามให้ข้าม (Blacklist) เช่น locked, vip แล้วกด Enter..."
+IgnoreKwBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 125)
+IgnoreKwBox.Text = ""; IgnoreKwBox.TextColor3 = Color3.fromRGB(240, 240, 240)
+IgnoreKwBox.Font = Enum.Font.Gotham; IgnoreKwBox.TextSize = 12
+IgnoreKwBox.Parent = TabSetting
+Instance.new("UICorner", IgnoreKwBox).CornerRadius = UDim.new(0, 8)
+Instance.new("UIStroke", IgnoreKwBox).Color = Color3.fromRGB(40, 40, 48)
+
+local ClearBlacklistBtn
+ClearBlacklistBtn = addButton(TabSetting, "ล้างคำต้องห้ามทั้งหมด (" .. #Config.IgnoreKeywords .. " คำ)", function()
+    Config.IgnoreKeywords = {}; saveConfig()
+    ClearBlacklistBtn.Text = "ล้างคำต้องห้ามทั้งหมด (0 คำ)"
+    notify("ล้างคำต้องห้ามทั้งหมดแล้ว")
+end)
+
+IgnoreKwBox.FocusLost:Connect(function(enter)
+    if enter and IgnoreKwBox.Text ~= "" then
+        local word = string.lower(IgnoreKwBox.Text:match("^%s*(.-)%s*$"))
+        if word ~= "" then
+            table.insert(Config.IgnoreKeywords, word); saveConfig()
+            ClearBlacklistBtn.Text = "ล้างคำต้องห้ามทั้งหมด (" .. #Config.IgnoreKeywords .. " คำ)"
+            notify("เพิ่มคำต้องห้าม '" .. word .. "' แล้ว")
+        end
+        IgnoreKwBox.Text = ""
+    end
+end)
+
+addButton(TabSetting, "สแกนหาปุ่มใกล้ตัวที่สุด (Debug Inspector)", function()
+    local root = getRoot(); if not root then return notify("ไม่พบตัวละคร") end
+    local bestPrompt, bestPart, bestDist = nil, nil, math.huge
+    for prompt in pairs(Cache.Prompts) do
+        if prompt.Parent then
+            local p = getPartFromObj(prompt)
+            if p then
+                local d = (p.Position - root.Position).Magnitude
+                if d < bestDist then bestDist, bestPrompt, bestPart = d, prompt, p end
+            end
+        end
+    end
+    if bestPrompt and bestPart then
+        local model = bestPart:FindFirstAncestorOfClass("Model")
+        local info = string.format("%s | Model: %s | Text: %s",
+            bestPart.Name, model and model.Name or "-", bestPrompt.ObjectText or "")
+        if Exec.HasClip then pcall(setclipboard, bestPart.Name) end
+        notify("ใกล้สุด: " .. info)
+    else notify("ไม่พบ ProximityPrompt ใกล้ตัว") end
+end)
+
+addSection(TabSetting, "สำรอง / นำเข้าการตั้งค่า & เซิร์ฟเวอร์")
+addButton(TabSetting, "ส่งออกการตั้งค่าเป็น JSON (คัดลอกลงคลิปบอร์ด)", function()
+    if Exec.HasClip then
+        pcall(setclipboard, encodeConfigJSON())
+        notify("คัดลอกการตั้งค่า JSON ลงคลิปบอร์ดแล้ว")
+    else notify("Executor นี้ไม่รองรับ setclipboard") end
+end)
+
+local ImportBox = Instance.new("TextBox")
+ImportBox.Size = UDim2.new(1, 0, 0, 34)
+ImportBox.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+ImportBox.PlaceholderText = "วาง JSON การตั้งค่าที่นี่แล้วกด Enter เพื่อนำเข้า..."
+ImportBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 125)
+ImportBox.Text = ""; ImportBox.TextColor3 = Color3.fromRGB(240, 240, 240)
+ImportBox.Font = Enum.Font.Gotham; ImportBox.TextSize = 12
+ImportBox.Parent = TabSetting
+Instance.new("UICorner", ImportBox).CornerRadius = UDim.new(0, 8)
+Instance.new("UIStroke", ImportBox).Color = Color3.fromRGB(40, 40, 48)
+
+ImportBox.FocusLost:Connect(function(enter)
+    if enter and ImportBox.Text ~= "" then
+        local ok, decoded = pcall(function() return HttpService:JSONDecode(ImportBox.Text) end)
+        if ok and applyDecodedConfig(decoded) then
+            if type(Config.Waypoints[PLACE_KEY]) ~= "table" then Config.Waypoints[PLACE_KEY] = {} end
+            saveConfig(); rebuildWaypointsUI(); updateResponsiveScale()
+            ClearBlacklistBtn.Text = "ล้างคำต้องห้ามทั้งหมด (" .. #Config.IgnoreKeywords .. " คำ)"
+            notify("นำเข้าการตั้งค่าสำเร็จ!")
+        else notify("รูปแบบ JSON ไม่ถูกต้อง") end
+        ImportBox.Text = ""
+    end
+end)
+
+addButton(TabSetting, "รีเซ็ตคีย์เวิร์ดและการตั้งค่าเป็นค่าเริ่มต้น", function()
+    Config.Keywords = deepCopyTable(DefaultKeywords)
+    Config.IgnoreKeywords = deepCopyTable(DefaultIgnoreKeywords)
+    Config.WalkSpeed = 32; Config.JumpPower = 80; Config.FlySpeed = 60
+    Config.TweenSpeed = 120; Config.ActionDelay = 0.4; Config.MaxFarmRange = 2000
+    Config.AuraRange = 15; Config.CollectBeforeSell = 5; Config.CameraFOV = 70
+    Config.UIScale = 1.0; Config.UnlockMaxZoom = false
+    Config.HumanizeFish = true; Config.FishFastDelay = 250; Config.FishSlowDelay = 800
+    Config.FishHourlyLimit = 420; Config.ReleaseIllegal = true
+    player.CameraMaxZoomDistance = origMaxZoom
+    if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = 70 end
+    updateResponsiveScale()
+    ClearBlacklistBtn.Text = "ล้างคำต้องห้ามทั้งหมด (" .. #Config.IgnoreKeywords .. " คำ)"
+    saveConfig(); notify("รีเซ็ตการตั้งค่าเริ่มต้นแล้ว")
+end)
+
+addButton(TabSetting, "เข้าเซิร์ฟเวอร์เดิมใหม่ (Rejoin)", function()
+    notify("กำลังเชื่อมต่อเซิร์ฟเวอร์เดิมใหม่...")
+    pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end)
+end)
+
+addButton(TabSetting, "ย้ายไปเซิร์ฟเวอร์ใหม่ (New Server)", function()
+    notify("กำลังค้นหาเซิร์ฟเวอร์ใหม่...")
+    pcall(function() TeleportService:Teleport(game.PlaceId, player) end)
+end)
+
+-- ==========================================
+-- 5. ควบคุมหน้าต่าง & Panic
+-- ==========================================
+local function setMenuOpen(state) MainFrame.Visible = state end
+
+FloatBtn.MouseButton1Click:Connect(function()
+    if not floatWasDragged() then setMenuOpen(not MainFrame.Visible) end
+end)
+MinBtn.MouseButton1Click:Connect(function()
+    setMenuOpen(false)
+    notify("ย่อหน้าต่างแล้ว กด " .. Config.ToggleKeyName .. " เพื่อเปิด")
+end)
+PanicBtn.MouseButton1Click:Connect(function() stopAllFeatures("หยุดฉุกเฉินทั้งหมดแล้ว") end)
+CloseBtn.MouseButton1Click:Connect(function()
+    isAlive = false; cancelTween(); cleanupFly()
+    clearESPTable(espEntries); clearESPTable(playerEspEntries)
+    player.CameraMaxZoomDistance = origMaxZoom
+    if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = origFOV end
+    if Config.FullBright then
+        Lighting.Brightness = origLighting.Brightness
+        Lighting.ClockTime = origLighting.ClockTime
+        Lighting.FogEnd = origLighting.FogEnd
+        Lighting.GlobalShadows = origLighting.GlobalShadows
+    end
+    for _, conn in ipairs(connections) do
+        if conn then pcall(function() conn:Disconnect() end) end
+    end
+    ScreenGui:Destroy()
+end)
+
+table.insert(connections, UserInputService.InputBegan:Connect(function(input, processed)
+    if listeningForKey and input.UserInputType == Enum.UserInputType.Keyboard then
+        if input.KeyCode ~= Enum.KeyCode.Unknown then
+            listeningForKey = false
+            Config.ToggleKeyName = input.KeyCode.Name
+            KeybindBtn.Text = "ปุ่มเปิด/ปิดหน้าต่าง: " .. Config.ToggleKeyName
+            saveConfig()
+            notify("ตั้งปุ่มเปิด/ปิดเป็น " .. Config.ToggleKeyName)
+        end
+        return
+    end
+    if not processed and input.KeyCode == getToggleKey() then
+        setMenuOpen(not MainFrame.Visible)
+    end
+    if not processed and Config.UseFlyKey and input.KeyCode == Enum.KeyCode.F then
+        Config.FlyMode = not Config.FlyMode
+        if toggleUpdaters.FlyMode then toggleUpdaters.FlyMode(Config.FlyMode) end
+        if not Config.FlyMode then cleanupFly() end
+        notify(Config.FlyMode and "เปิดโหมดบิน (F)" or "ปิดโหมดบิน (F)")
+    end
+    if Config.CtrlClickTP and input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl) then
+            local mouse = player:GetMouse()
+            local root = getRoot()
+            if mouse and mouse.Hit and root then
+                root.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+            end
+        end
+    end
+end))
+
+table.insert(connections, UserInputService.JumpRequest:Connect(function()
+    if Config.InfJump and isAlive then
+        local hum = getHum()
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end))
+
+table.insert(connections, GuiService.ErrorMessageChanged:Connect(function()
+    if Config.AutoRejoinError and isAlive then
+        task.delay(1.5, function()
+            pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end)
+        end)
+    end
+end))
+
+-- ==========================================
+-- 6. Background loops
+-- ==========================================
+table.insert(connections, player.CharacterAdded:Connect(function()
+    cancelTween(); cleanupFly(); lastGroundCFrame = nil
+end))
+
+table.insert(connections, player.Idled:Connect(function()
+    if Config.AntiAFK then
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end
+end))
+
+local frameCount, lastFpsTick = 0, os.clock()
+table.insert(connections, RunService.Stepped:Connect(function()
+    if not isAlive then return end
+    frameCount += 1
+    if os.clock() - lastFpsTick >= 0.5 then
+        Stats.FPS = math.floor(frameCount / (os.clock() - lastFpsTick))
+        local okPing, p = pcall(function() return math.floor(player:GetNetworkPing() * 1000) end)
+        if okPing and p then Stats.Ping = p end
+        frameCount = 0; lastFpsTick = os.clock()
+    end
+
+    local char, hum, root = getChar(), getHum(), getRoot()
+    if hum and not Config.FlyMode then
+        if Config.SpeedHack then hum.WalkSpeed = Config.WalkSpeed end
+        if Config.JumpHack then
+            hum.UseJumpPower = true
+            hum.JumpPower = Config.JumpPower
+        end
+    end
+
+    if Config.FlyMode and root and hum then
+        if not flyBV or flyBV.Parent ~= root then
+            cleanupFly()
+            flyBV = Instance.new("BodyVelocity")
+            flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+            flyBV.Velocity = Vector3.zero; flyBV.Parent = root
+            flyBG = Instance.new("BodyGyro")
+            flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+            flyBG.P = 9e4
+            flyBG.CFrame = root.CFrame; flyBG.Parent = root
+        end
+        hum.PlatformStand = true
+        local cam = workspace.CurrentCamera
+        local moveVec = Vector3.zero
+        if cam then
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveVec += cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveVec -= cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveVec -= cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveVec += cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveVec += Vector3.new(0, 1, 0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveVec -= Vector3.new(0, 1, 0) end
+            if moveVec.Magnitude == 0 and hum.MoveDirection.Magnitude > 0 then
+                moveVec = cam.CFrame.LookVector * hum.MoveDirection.Magnitude
+            end
+            flyBG.CFrame = cam.CFrame
+        end
+        flyBV.Velocity = (moveVec.Magnitude > 0 and moveVec.Unit * Config.FlySpeed) or Vector3.zero
+    elseif flyBV then
+        cleanupFly()
+    end
+
+    if Config.NoClip and char then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then part.CanCollide = false end
+        end
+    end
+
+    if Config.AntiVoid and root then
+        if root.Position.Y > -30 and hum and hum.FloorMaterial ~= Enum.Material.Air then
+            lastGroundCFrame = root.CFrame
+        end
+        if root.Position.Y < (workspace.FallenPartsDestroyHeight + 25) then
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.CFrame = savedSafeCFrame or lastGroundCFrame or CFrame.new(0, 50, 0)
+        end
+    end
+end))
+
+-- Dashboard + Radar + ESP loop
+task.spawn(function()
+    local espGroups = {
+        { keys = Config.Keywords.Durian, color = Color3.fromRGB(90, 230, 120), tag = "ทุเรียน" },
+        { keys = Config.Keywords.Rubber, color = Color3.fromRGB(160, 235, 110), tag = "ยาง" },
+        { keys = Config.Keywords.Palm,   color = Color3.fromRGB(120, 210, 90), tag = "ปาล์ม" },
+        { keys = Config.Keywords.Sell,   color = Color3.fromRGB(255, 210, 80), tag = "ตลาด" },
+        { keys = Config.Keywords.Boat,   color = Color3.fromRGB(90, 210, 255), tag = "เรือ" },
+    }
+    local execSummary = string.format("Prompt:%s  Save:%s  Clip:%s",
+        Exec.HasFirePrompt and "OK" or "Sim",
+        Exec.HasFS and "OK" or "No",
+        Exec.HasClip and "OK" or "No")
+
+    while isAlive and ScreenGui.Parent do
+        FloatStatusDot.BackgroundColor3 = isAnyFarmActive()
+            and Color3.fromRGB(80, 235, 130)
+            or Color3.fromRGB(120, 120, 130)
+
+        local elapsed = math.floor(os.clock() - Stats.StartTime)
+        resetFishCounterIfNeeded()
+        DashLabel.Text = string.format(
+            "FPS: %d  |  Ping: %d ms  |  เวลา: %02d:%02d\n" ..
+            "สำเร็จ: %d ครั้ง  |  ข้าม: %d  |  %s\n" ..
+            "เป้าหมายล่าสุด: %s\n" ..
+            "🐟 ปลา ชม.นี้: %d/%d  |  ดีเลย์: %s\n" ..
+            "คีย์ลัด: %s  |  ธีม: %s",
+            Stats.FPS, Stats.Ping, math.floor(elapsed / 60), elapsed % 60,
+            Stats.Actions, Stats.Skipped, execSummary,
+            Stats.LastTarget,
+            fishCounter.count, Config.FishHourlyLimit,
+            Config.HumanizeFish
+                and string.format("%d–%d ms", Config.FishFastDelay, Config.FishSlowDelay)
+                or "ปิด",
+            Config.ToggleKeyName, Config.ThemeName
+        )
+
+        if Config.AutoStopMinutes > 0 and farmActiveStart and isAnyFarmActive() then
+            if (os.clock() - farmActiveStart) >= (Config.AutoStopMinutes * 60) then
+                stopAllFeatures("ครบเวลา " .. Config.AutoStopMinutes .. " นาที ระบบหยุดฟาร์มอัตโนมัติ")
+            end
+        end
+
+        local root = getRoot()
+        local candidates, activeTargets = {}, {}
+
+        for prompt in pairs(Cache.Prompts) do
+            if prompt.Parent and prompt.Enabled then
+                local part = getPartFromObj(prompt)
+                if isPartSafeY(part) and not isIgnoredTarget(prompt, part) then
+                    local dist = root and (part.Position - root.Position).Magnitude or 9999
+                    if dist <= Config.MaxFarmRange then
+                        table.insert(candidates, { part = part, dist = dist,
+                            label = (prompt.ObjectText ~= "" and prompt.ObjectText or part.Name) })
+                    end
+                    if Config.TargetESP then
+                        for _, g in ipairs(espGroups) do
+                            if matchObjOrModel(prompt, part, g.keys) then
+                                local target = part:FindFirstAncestorOfClass("Model") or part
+                                activeTargets[target] = true
+                                updateESPObject(espEntries, target, g.tag,
+                                    root and (math.floor(dist) .. "m") or "", g.color)
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        if Config.TargetESP then
+            for target, entry in pairs(espEntries) do
+                if not activeTargets[target] or not target.Parent then
+                    if entry.holder then entry.holder:Destroy() end
+                    espEntries[target] = nil
+                end
+            end
+        end
+
+        if Config.PlayerESP then
+            local activePlayers = {}
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= player and p.Character then
+                    local pRoot = p.Character:FindFirstChild("HumanoidRootPart")
+                    local pHum = p.Character:FindFirstChildOfClass("Humanoid")
+                    if pRoot then
+                        activePlayers[p.Character] = true
+                        local distStr = root and (math.floor((pRoot.Position - root.Position).Magnitude) .. "m") or "?"
+                        local hpStr = pHum and (math.floor(pHum.Health) .. "HP") or ""
+                        local info = hpStr ~= "" and (distStr .. " | " .. hpStr) or distStr
+                        updateESPObject(playerEspEntries, p.Character, p.Name, info, Color3.fromRGB(255, 130, 130))
+                    end
+                end
+            end
+            for target, entry in pairs(playerEspEntries) do
+                if not activePlayers[target] or not target.Parent then
+                    if entry.holder then entry.holder:Destroy() end
+                    playerEspEntries[target] = nil
+                end
+            end
+        end
+
+        table.sort(candidates, function(a, b) return a.dist < b.dist end)
+        for i = 1, 3 do
+            local c = candidates[i]
+            if c then
+                radarTargets[i] = c.part
+                RadarButtons[i].Text = string.format("%d. %s (%.0f ม.)", i, c.label, c.dist)
+            else
+                radarTargets[i] = nil
+                RadarButtons[i].Text = string.format("%d. ไม่พบเป้าหมายใกล้เคียง", i)
+            end
+        end
+
+        task.wait(0.75)
+    end
+end)
+
+-- Farm loop (+ Humanize Fish FIXED)
+task.spawn(function()
+    local autoPlayCount = 0
+    local nextFishTime = -math.huge  -- FIX #2
+    while isAlive and ScreenGui.Parent do
+        if not isCharacterReady() then task.wait(0.5); continue end
+
+        local worked = false
+
+        if Config.PromptAura then
+            local root, char = getRoot(), getChar()
+            if root then
+                for prompt in pairs(Cache.Prompts) do
+                    if prompt.Parent and prompt.Enabled and not isCooldown(prompt) then
+                        local part = getPartFromObj(prompt)
+                        if part and (not char or not part:IsDescendantOf(char)) and not isIgnoredTarget(prompt, part) then
+                            if (part.Position - root.Position).Magnitude <= Config.AuraRange then
+                                local ok = triggerInteract(prompt, part)
+                                setCooldown(prompt, ok and 2 or 5)
+                                worked = ok or worked
+                            end
+                        end
+                    end
+                end
+                if Exec.HasFireClick then
+                    for click in pairs(Cache.Clicks) do
+                        if click.Parent and not isCooldown(click) then
+                            local part = getPartFromObj(click)
+                            if part and (not char or not part:IsDescendantOf(char)) and not isIgnoredTarget(click, part) then
+                                if (part.Position - root.Position).Magnitude <= Config.AuraRange then
+                                    local ok = triggerInteract(click, part)
+                                    setCooldown(click, ok and 2 or 5)
+                                    worked = ok or worked
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        if Config.AutoPlay then
+            if autoPlayCount >= Config.CollectBeforeSell then
+                if executeCategory(Config.Keywords.Sell, "Auto Play: ขายของ", true) then
+                    autoPlayCount = 0; worked = true
+                end
+            else
+                local farmQueue = {
+                    { Config.Keywords.Durian, "Auto Play: ทุเรียน", true, nil },
+                    { Config.Keywords.Rubber, "Auto Play: ยาง", true, nil },
+                    { Config.Keywords.Palm,   "Auto Play: ปาล์ม", true, nil },
+                    { Config.Keywords.CrabTrap, "Auto Play: ไซปู", true, nil },
+                    { Config.Keywords.Betta,  "Auto Play: ปลากัด", false, Config.Keywords.Betta },
+                }
+                for _, job in ipairs(farmQueue) do
+                    if not Config.AutoPlay then break end
+                    if executeCategory(job[1], job[2], job[3], job[4]) then
+                        autoPlayCount += 1
+                        worked = true
+                        break
+                    end
+                end
+            end
+        end
+
+        -- ===== Auto Fish (Humanize FIXED) =====
+        if Config.AutoFish and os.clock() >= nextFishTime then
+            if canFishNow() then
+                local done = executeCategory(Config.Keywords.FishRod, "ตกปลา", false, Config.Keywords.FishRod)
+                if done then
+                    fishCounter.count += 1
+                    worked = true
+                    -- FIX: log ให้เห็นว่าทำงานจริง
+                    notify(string.format("🐟 ปลา #%d/%d (ดีเลย์ถัดไป ~%d ms)",
+                        fishCounter.count, Config.FishHourlyLimit,
+                        math.floor(getFishDelay() * 1000)))
+                    tryReleaseIllegal()
+                end
+            else
+                notify("🐟 ถึงเพดานปลา/ชม. แล้ว รอรีเซ็ต")
+            end
+            nextFishTime = os.clock() + getFishDelay()
+        end
+
+        if Config.AutoStealDurian then worked = executeCategory(Config.Keywords.Durian, "ทุเรียน", true) or worked end
+        if Config.AutoRubber then worked = executeCategory(Config.Keywords.Rubber, "ยาง", true) or worked end
+        if Config.AutoPalm then worked = executeCategory(Config.Keywords.Palm, "ปาล์ม", true) or worked end
+        if Config.AutoBetta then worked = executeCategory(Config.Keywords.Betta, "ปลากัด", false, Config.Keywords.Betta) or worked end
+        if Config.AutoCrabTrap then worked = executeCategory(Config.Keywords.CrabTrap, "ไซปู", true) or worked end
+        if Config.AutoSellAll then worked = executeCategory(Config.Keywords.Sell, "ตลาด", true) or worked end
+
+        if Config.AutoCollectAll then
+            local root, char = getRoot(), getChar()
+            if root then
+                local bestObj, bestPart, bestDist = nil, nil, Config.MaxFarmRange
+                for prompt in pairs(Cache.Prompts) do
+                    if prompt.Parent and prompt.Enabled and not isCooldown(prompt) then
+                        local part = getPartFromObj(prompt)
+                        if isPartSafeY(part) and not isIgnoredTarget(prompt, part) and (not char or not part:IsDescendantOf(char)) then
+                            local d = (part.Position - root.Position).Magnitude
+                            if d < bestDist then bestDist, bestObj, bestPart = d, prompt, part end
+                        end
+                    end
+                end
+                if Exec.HasFireClick then
+                    for click in pairs(Cache.Clicks) do
+                        if click.Parent and not isCooldown(click) then
+                            local part = getPartFromObj(click)
+                            if isPartSafeY(part) and not isIgnoredTarget(click, part) and (not char or not part:IsDescendantOf(char)) then
+                                local d = (part.Position - root.Position).Magnitude
+                                if d < bestDist then bestDist, bestObj, bestPart = d, click, part end
+                            end
+                        end
+                    end
+                end
+                if bestObj and bestPart then
+                    Stats.LastTarget = "เก็บอัตโนมัติ (" .. bestPart.Name .. ")"
+                    if moveToPart(bestPart) then
+                        local ok = triggerInteract(bestObj, bestPart)
+                        setCooldown(bestObj, ok and 4 or 8)
+                        worked = ok or worked
+                    else setCooldown(bestObj, 8) end
+                end
+            end
+        end
+
+        if Config.AutoBoardBoat then
+            local root, hum = getRoot(), getHum()
+            if root and hum and not hum.SeatPart then
+                for seat in pairs(Cache.Seats) do
+                    if seat.Parent and not seat.Occupant
+                    and matchesKeywords(seat.Parent.Name .. " " .. seat.Name, Config.Keywords.Boat) then
+                        if (seat.Position - root.Position).Magnitude <= 35 then
+                            pcall(function()
+                                if Exec.HasFireTouch then
+                                    firetouchinterest(root, seat, 0)
+                                    task.wait(0.05)
+                                    firetouchinterest(root, seat, 1)
+                                else
+                                    root.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+                                end
+                            end)
+                            break
+                        end
+                    end
+                end
+            end
+        end
+
+        task.wait(worked and Config.ActionDelay or 0.35)
+    end
+end)
+
+if workspace.CurrentCamera and Config.CameraFOV ~= 70 then
+    workspace.CurrentCamera.FieldOfView = Config.CameraFOV
+end
+
+notify("โหลด คนใต้เนทีฟ HUB v102.2 (Humanize FIXED) สำเร็จ! (กด " .. Config.ToggleKeyName .. " เพื่อเปิด/ปิด)")
